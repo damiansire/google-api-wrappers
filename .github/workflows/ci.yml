@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Node 18 is EOL; the toolchain (lint:circular) no longer runs on it.
-        node-version: [20, 22]
+        # Node 18 and 20 are EOL.
+        node-version: [22, 24]
     steps:
       - uses: actions/checkout@v7
 
@@ -67,7 +67,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - name: Install dependencies
