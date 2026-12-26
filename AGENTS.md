@@ -30,7 +30,7 @@ npm run changeset          # registrar un cambio para el próximo release
 
 **Puerta local completa** antes de dar algo por terminado: `bash verify.sh`
 (corre lint → build → test → test:types → check:pack → lint:circular). CI corre lo mismo
-en Node **20/22** (18 salió del matrix por EOL) y suma sherif, knip y el presupuesto de
+en Node **22/24** (18 y 20 salieron del matrix por EOL) y suma sherif, knip y el presupuesto de
 tamaño (ver [Entorno](#entorno)).
 
 ## Reglas para agentes (duras)
