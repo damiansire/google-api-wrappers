@@ -13,6 +13,66 @@ const keepAliveAgent = new Agent({ keepAlive: true, maxSockets: 10 });
 // el tope de 30s que el transporte de YouTube ya aplica — cerrar esa asimetría.
 const DEFAULT_TIMEOUT_MS = 30000;
 
+// The longest wait that setTimeout accepts, about 24 days.
+const MAX_TIMEOUT_MS = 2147483647;
+
+/** Returns the limit to apply in ms, where 0 means no limit. */
+function limitFrom(timeoutMs?: number): number {
+  const limitMs = timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  // Written this way so that it rejects NaN too.
+  if (!(limitMs >= 0)) {
+    throw new TypeError("timeoutMs must be 0 or a positive number.");
+  }
+  // setTimeout would turn a longer wait, such as Infinity, into 1 ms.
+  return limitMs > MAX_TIMEOUT_MS ? 0 : limitMs;
+}
+
+/** Transport options sent with every request. */
+interface TransportOptions {
+  timeout: number;
+  agent: Agent;
+  signal?: AbortSignal;
+}
+
+/**
+ * Sends a request and settles within `limitMs`, whatever happens inside.
+ *
+ * The `timeout` option of gaxios is not enough: it starts again on every retry,
+ * gaxios 6 and gaxios 8.3.1 onwards also retry a request that timed out, and it
+ * does not cover the request for the access token.
+ */
+async function withinLimit<T>(
+  limitMs: number,
+  send: (options: TransportOptions) => Promise<T>
+): Promise<T> {
+  // 0 turns off the timeout of gaxios, and one set in the `auth` client.
+  const options: TransportOptions = { timeout: 0, agent: keepAliveAgent };
+  if (limitMs === 0) return send(options);
+
+  // The signal stops the request and its retries. It goes without `timeout`
+  // because gaxios 7 would replace a signal that is already aborted, and send
+  // the request. Node 14 has no global AbortController: there `timeout` ends
+  // each attempt, and the caller still gets the error on time.
+  const controller =
+    typeof AbortController === "undefined" ? undefined : new AbortController();
+  if (controller) options.signal = controller.signal;
+  else options.timeout = limitMs;
+
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      const error = new Error(`The request timed out after ${limitMs} ms.`);
+      reject(Object.assign(error, { code: "TimeoutError" }));
+      controller?.abort();
+    }, limitMs);
+  });
+  try {
+    return await Promise.race([send(options), limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Credentials accepted by the Google Sheets API. Coincide con la union `auth` del
  * cliente Sheets v4 de `googleapis`, así el consumidor obtiene autocompletado y
@@ -100,11 +160,11 @@ async function getRange(
       "objectKeys must be a non-empty array; omit it to get raw rows."
     );
   }
+  const limitMs = limitFrom(timeoutMs);
   try {
     const sheets = google.sheets({ version: "v4", auth });
-    const res = await sheets.spreadsheets.values.get(
-      { spreadsheetId, range },
-      { timeout: timeoutMs ?? DEFAULT_TIMEOUT_MS, agent: keepAliveAgent }
+    const res = await withinLimit(limitMs, (options) =>
+      sheets.spreadsheets.values.get({ spreadsheetId, range }, options)
     );
 
     const raw = res.data.values;
@@ -200,15 +260,18 @@ async function getRanges(
       "objectKeys must be a non-empty array; omit it to get raw rows."
     );
   }
+  const limitMs = limitFrom(timeoutMs);
   try {
     const sheets = google.sheets({ version: "v4", auth });
     const chunks = chunk(ranges, rangesPerChunk ?? DEFAULT_RANGES_PER_CHUNK);
 
     const rowsPerRange: Row[][] = [];
     for (const rangesChunk of chunks) {
-      const res = await sheets.spreadsheets.values.batchGet(
-        { spreadsheetId, ranges: rangesChunk },
-        { timeout: timeoutMs ?? DEFAULT_TIMEOUT_MS, agent: keepAliveAgent }
+      const res = await withinLimit(limitMs, (options) =>
+        sheets.spreadsheets.values.batchGet(
+          { spreadsheetId, ranges: rangesChunk },
+          options
+        )
       );
 
       const valueRanges = res.data.valueRanges ?? [];
