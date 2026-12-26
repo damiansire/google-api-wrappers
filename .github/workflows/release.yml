@@ -49,10 +49,11 @@ jobs:
       # Con changesets pendientes -> abre el PR "Version Packages".
       # Al mergear ese PR (versiones ya bumpeadas) -> publica a npm + tags + Releases.
       - name: Changesets — version PR / publish
-        uses: changesets/action@v1
+        uses: changesets/action@v2
         with:
-          version: npm run version-packages
-          publish: npm run release
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          version-script: npm run version-packages
+          publish-script: npm run release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # npm reads it through the .npmrc that setup-node writes (registry-url).
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
