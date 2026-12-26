@@ -22,7 +22,7 @@
     "@changesets/cli": "^3.2.0",
     "@eslint/js": "^10.0.1",
     "@size-limit/preset-small-lib": "^14.3.0",
-    "dpdm": "^4.2.0",
+    "dpdm": "^5.0.0",
     "eslint": "^10.17.0",
     "globals": "^17.7.0",
     "knip": "^6.24.0",
