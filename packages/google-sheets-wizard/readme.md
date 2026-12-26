@@ -200,14 +200,45 @@ const [people, locations] = await sheetsWizard.getRanges(
 > lists are chunked internally (100 ranges per underlying call by default) to
 > stay safely under typical URL-length limits.
 
+### Time limit
+
+Every request ends after 30 seconds, with its retries and the request for the
+access token included. `timeoutMs` changes the limit, and `0` or `Infinity`
+removes it:
+
+```javascript
+const sheetsWizard = new GoogleSheetsWizard(auth, spreadsheetId, {
+  timeoutMs: 5000,
+});
+```
+
+When the time runs out, `error.cause.code` is `"TimeoutError"`.
+
+The request for the access token belongs to the `auth` you pass in, so this
+package stops waiting for it but cannot cancel it. If it hangs, every call that
+shares that `auth` runs out of time until it ends, even when Google answers
+again. To avoid that, give `auth` a timeout of its own, shorter than
+`timeoutMs`. It also applies to whatever else you use that `auth` for:
+
+```javascript
+const auth = new google.auth.GoogleAuth({
+  keyFile: "./service_account_auth_credentials.json",
+  scopes: ["https://www.googleapis.com/auth/spreadsheets.readonly"],
+  clientOptions: { transporterOptions: { timeout: 5000 } },
+});
+```
+
+`google.auth.OAuth2` and `google.auth.JWT` take `transporterOptions` directly.
+
 ## Api Reference
 
-### `new GoogleSheetsWizard(auth, spreadsheetId)`
+### `new GoogleSheetsWizard(auth, spreadsheetId, options?)`
 
 Creates an instance of the wizard.
 
 - `auth`: A Google API authentication object.
 - `spreadsheetId`: The ID of your Google Sheets spreadsheet.
+- `options.timeoutMs` (optional): The [time limit](#time-limit) of each request, in milliseconds. 30000 by default.
 
 ### `getRange(range, objectKeys?)`
 

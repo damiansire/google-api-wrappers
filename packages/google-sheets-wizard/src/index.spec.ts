@@ -35,7 +35,7 @@ describe("GoogleSheetsWizard.getRange", () => {
 
     expect(mockGet).toHaveBeenCalledWith(
       { spreadsheetId: "sheet-id", range: "A1:B2" },
-      expect.objectContaining({ timeout: 30000 })
+      expect.any(Object)
     );
     expect(result).toEqual([["a", "b"], ["c", "d"]]);
   });
@@ -60,25 +60,53 @@ describe("getRange — transporte (timeout + keep-alive)", () => {
     mockGet.mockReset();
   });
 
-  it("pasa el timeout por defecto (30s) y un agente keep-alive a la API", async () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("pasa un agente keep-alive a la API", async () => {
     mockGet.mockResolvedValue({ data: { values: [["a"]] } });
 
     await new GoogleSheetsWizard("auth", "sheet-id").getRange("A1:A1");
 
-    const options = mockGet.mock.calls[0][1];
-    expect(options.timeout).toBe(30000);
     // El agente keep-alive va en cada request (evita repagar el handshake TLS).
-    expect(options.agent).toBeDefined();
+    expect(mockGet.mock.calls[0][1].agent).toBeDefined();
   });
 
-  it("respeta un timeout custom pasado por el constructor", async () => {
-    mockGet.mockResolvedValue({ data: { values: [["a"]] } });
+  it.each([
+    ["por defecto (30s)", undefined, 30000],
+    ["pasado por el constructor", { timeoutMs: 5000 }, 5000],
+  ])("corta en el timeout %s", async (_name, options, expectedMs) => {
+    jest.useFakeTimers();
+    mockGet.mockReturnValue(new Promise(() => {}));
+    const onError = jest.fn();
 
-    await new GoogleSheetsWizard("auth", "sheet-id", {
-      timeoutMs: 5000,
-    }).getRange("A1:A1");
+    new GoogleSheetsWizard("auth", "sheet-id", options)
+      .getRange("A1:A1")
+      .catch(onError);
 
-    expect(mockGet.mock.calls[0][1].timeout).toBe(5000);
+    await jest.advanceTimersByTimeAsync(expectedMs - 1);
+    expect(onError).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(onError.mock.calls[0][0].cause.code).toBe("TimeoutError");
+  });
+
+  it.each([0, Infinity, 2147483648])("no pone límite con %s", async (timeoutMs) => {
+    jest.useFakeTimers();
+    mockGet.mockReturnValue(new Promise(() => {}));
+
+    void new GoogleSheetsWizard("auth", "sheet-id", { timeoutMs }).getRange("A1");
+
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it.each([-1, NaN])("rechaza %s con TypeError", async (timeoutMs) => {
+    const wizard = new GoogleSheetsWizard("auth", "sheet-id", { timeoutMs });
+
+    await expect(wizard.getRange("A1")).rejects.toThrow(TypeError);
+    await expect(wizard.getRanges(["A1"])).rejects.toThrow(TypeError);
+    expect(mockGet).not.toHaveBeenCalled();
   });
 });
 
@@ -271,7 +299,7 @@ describe("GoogleSheetsWizard.getRanges", () => {
         spreadsheetId: "sheet-id",
         ranges: ["Sheet1!A1:B2", "Sheet1!D1:D2"],
       },
-      expect.objectContaining({ timeout: 30000 })
+      expect.any(Object)
     );
     expect(result).toEqual([[["a", "b"]], [["1"], ["2"]]]);
   });
