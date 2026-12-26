@@ -37,6 +37,10 @@ jobs:
         run: npm test
 
       - name: Type-tests
+        # tsd needs about 2.2 GB of heap to load the googleapis types, and on
+        # some runs Node starts with a 2 GB limit.
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: npm run test:types
 
       - name: Package checks (publint + are-the-types-wrong)
