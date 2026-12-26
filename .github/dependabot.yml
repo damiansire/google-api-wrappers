@@ -1,0 +1,94 @@
+version: 2
+updates:
+  # npm workspaces: the only lockfile is the root one.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # Majors come one per PR, so the default of 5 would let a few pending ones
+    # block every other update.
+    open-pull-requests-limit: 10
+    # The manifests under packages/ are published: touch them only when the new
+    # version is outside the declared range, not on every patch.
+    versioning-strategy: increase-if-necessary
+    groups:
+      # ts-jest and @types/jest follow the jest major.
+      jest-major:
+        patterns:
+          - jest
+          - ts-jest
+          - '@types/jest'
+        update-types:
+          - major
+      # @eslint/js declares the eslint major it works with.
+      eslint-major:
+        patterns:
+          - eslint
+          - '@eslint/js'
+        update-types:
+          - major
+      # Without majors: one that cannot be installed yet would hold back the rest.
+      dev-dependencies:
+        dependency-type: development
+        update-types:
+          - minor
+          - patch
+      security:
+        applies-to: security-updates
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # typescript-eslint accepts typescript <6.1.0 and ts-jest accepts <7, so
+      # with TypeScript 7 `npm ci` fails. Remove this entry when both accept the
+      # latest major:
+      #   npm view typescript-eslint peerDependencies.typescript
+      #   npm view ts-jest peerDependencies.typescript
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
+      # These need Node 22 and CI still runs on Node 20. Remove each entry when 20
+      # leaves the matrix in ci.yml:
+      #   npm view <package> engines.node
+      - dependency-name: googleapis
+        update-types:
+          - version-update:semver-major
+      - dependency-name: dpdm
+        update-types:
+          - version-update:semver-major
+      - dependency-name: size-limit
+        update-types:
+          - version-update:semver-major
+      - dependency-name: '@size-limit/*'
+        update-types:
+          - version-update:semver-major
+      # Changesets 3 needs Node 22 and changesets/action v2, and release.yml runs
+      # Node 20 with v1: the three move together, by hand. Remove this entry (and
+      # the one for the action below) after that move:
+      #   npm view @changesets/cli engines.node
+      - dependency-name: '@changesets/cli'
+        update-types:
+          - version-update:semver-major
+      # These types follow a supported Node line, not the newest one: with newer
+      # types, code that calls an API missing from that line compiles. Raise the
+      # major by hand together with `engines`.
+      - dependency-name: '@types/node'
+        update-types:
+          - version-update:semver-major
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns:
+          - '*'
+    ignore:
+      # v2 renames the inputs release.yml uses (version, publish) and only works
+      # with Changesets 3. See the @changesets/cli entry above.
+      - dependency-name: changesets/action
+        update-types:
+          - version-update:semver-major
